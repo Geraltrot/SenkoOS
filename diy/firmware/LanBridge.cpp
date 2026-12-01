@@ -1,4 +1,5 @@
 #include "LanBridge.h"
+#include "DiyTime.h"
 #include "DiyMesh.h"
 #include "WifiLink.h"
 #include "JsonOut.h"
@@ -144,7 +145,7 @@ bool LanBridge::seen(const uint8_t* hash) const {
 
 void LanBridge::markSeen(const uint8_t* hash) {
   memcpy(_seen[_seen_next].h, hash, 8);
-  _seen[_seen_next].ms = millis() | 1;
+  _seen[_seen_next].ms = msStamp();
   _seen_next = (_seen_next + 1) % DEDUP_SIZE;
 }
 
@@ -177,10 +178,10 @@ bool LanBridge::windowAccept(Sender& s, uint32_t boot, uint32_t seq, uint32_t no
     w->boot = boot;
     w->max_seq = seq;
     w->bits = 1;
-    w->used_ms = now_ms | 1;
+    w->used_ms = msStamp(now_ms);
     return true;
   }
-  w->used_ms = now_ms | 1;
+  w->used_ms = msStamp(now_ms);
   if (seq > w->max_seq) {
     uint32_t d = seq - w->max_seq;
     w->bits = d >= 64 ? 1 : (w->bits << d) | 1;
@@ -292,11 +293,11 @@ void LanBridge::receive() {
     uint32_t now = _mesh ? _mesh->getRTCClock()->getCurrentTime() : 0;
     if (ts > 1700000000UL && now > 1700000000UL && (ts > now + MAX_SKEW_S || now > ts + MAX_SKEW_S)) { _replay++; continue; }
     Sender* snd = senderFor(id);
-    snd->last_ms = millis() | 1;
+    snd->last_ms = msStamp();
     if (!v1 && !windowAccept(*snd, boot, seq, millis())) { snd->replay++; _replay++; continue; }
 
     Peer* p = peerFor(from, true);
-    if (p) { p->last_ms = millis() | 1; memcpy(p->id, id, 4); }
+    if (p) { p->last_ms = msStamp(); memcpy(p->id, id, 4); }
 
     const uint8_t* data = f + hdr;
     int dlen = len - hdr - MAC;

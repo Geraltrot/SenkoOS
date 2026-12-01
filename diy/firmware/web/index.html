@@ -98,6 +98,7 @@ input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(
 button.b{background:var(--acc);color:var(--acc-ink);border:0;border-radius:10px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
 button.b.red{background:var(--bad);color:#fff}
 button.b:hover{filter:brightness(1.08)}button:disabled{opacity:.5;cursor:default}
+.cmdref td:first-child{white-space:nowrap;font:12.5px ui-monospace,SFMono-Regular,Consolas,monospace}.cmdref td:first-child a{cursor:pointer;color:var(--acc);text-decoration:none}.cmdref tr.g td{padding-top:12px;font-weight:700;color:var(--mut)}
 button.q{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:999px;padding:5px 11px;font:12.5px ui-monospace,SFMono-Regular,Consolas,monospace;cursor:pointer;white-space:nowrap}
 button.q:hover{border-color:var(--acc);color:var(--acc)}
 button.q.red:hover{border-color:var(--bad);color:var(--bad)}
@@ -378,8 +379,13 @@ input[type=range]{flex:0 1 260px;padding:0;accent-color:var(--acc)}
       </form>
       <div class="row" style="margin-top:10px" id="quick"></div>
       <div class="term"><div class="bar2"><i></i><i></i><i></i><span style="margin-left:6px">cli@repeater</span></div>
-        <pre id="out" class="notr"><span class="m">Готово к экспериментам. Команды выполняются на репитере.
+        <pre id="out" class="notr"><span class="m">Готово к экспериментам. Команды выполняются на репитере. help — список команд, help lan — только про мост.
 </span></pre></div>
+      <div class="grp" style="margin-top:14px"><h3>Справочник команд</h3>
+        <p class="note">Нажмите на команду — она встанет в строку ввода, но не выполнится: допишите значения и нажмите «Выполнить». ⚠ — меняет настройки или перезагружает плату.</p>
+        <input id="cmdQ" style="width:100%;max-width:420px" placeholder="поиск: lan, mqtt, радио, канал…" autocomplete="off">
+        <div class="tw" style="margin-top:8px"><table class="cmdref"><tbody id="cmdList"></tbody></table></div>
+      </div>
     </section>
 
     <!-- ================= ADMIN ================= -->
@@ -1354,6 +1360,139 @@ async function initLocation() {
   locMap.on("click", e => setLocPick(e.latlng.lat, e.latlng.lng, true));
 }
 
+// ---------- console: command reference ----------
+// [command, Russian, English]; "!" in front = changes settings or restarts the board. Group rows: ["#Title", "", ""].
+const CMDS = [
+  ["#SenkoOS", "", ""],
+  ["diy", "версия SenkoOS, плата, сборка, MeshCore", "SenkoOS version, board, build, MeshCore"],
+  ["sensors", "найденные датчики I2C и их показания", "I2C sensors found at boot and their values"],
+  ["#Wi-Fi", "", ""],
+  ["wifi", "состояние Wi-Fi: сеть, адрес, сигнал", "Wi-Fi state: network, address, signal"],
+  ["!wifi ssid <сеть>", "имя сети Wi-Fi", "Wi-Fi network name"],
+  ["!wifi pwd <пароль>", "пароль Wi-Fi (не выводится)", "Wi-Fi password (never shown)"],
+  ["!wifi connect", "подключиться с новыми настройками", "connect with the new settings"],
+  ["!wifi setup", "мастер первой настройки: своя точка доступа SenkoPhone-Setup-…", "setup wizard: own access point SenkoPhone-Setup-…"],
+  ["!wifi off", "выключить Wi-Fi (панель станет недоступна)", "turn Wi-Fi off (the panel becomes unreachable)"],
+  ["#MQTT → Home Assistant", "", ""],
+  ["mqtt", "состояние, брокер, интервал, сообщения о разрыве", "state, broker, interval, loss messages"],
+  ["!mqtt host <адрес>", "адрес брокера", "broker address"],
+  ["!mqtt port <n>", "порт брокера, обычно 1883", "broker port, usually 1883"],
+  ["!mqtt user <имя>", "пользователь брокера", "broker user"],
+  ["!mqtt pwd <пароль>", "пароль брокера (не выводится)", "broker password (never shown)"],
+  ["!mqtt interval <с>", "как часто отправлять данные, 30–3600 с", "how often to send data, 30–3600 s"],
+  ["!mqtt on", "включить отправку в HA", "turn sending to HA on"],
+  ["!mqtt off", "выключить отправку в HA", "turn sending to HA off"],
+  ["!mqtt alert on", "сообщать в «Дом» о разрыве связи с брокером (дольше 2 мин)", "report broker loss (over 2 min) to the \u201cHome\u201d channel"],
+  ["!mqtt alert off", "не сообщать о разрыве", "do not report broker loss"],
+  ["mqtt discovery", "заново отправить описания датчиков в HA", "send the sensor descriptions to HA again"],
+  ["#Канал «Дом» и чат", "", ""],
+  ["home", "канал «Дом»: включён ли, принято / отправлено", "\u201cHome\u201d channel: on or off, received / sent"],
+  ["!home channel <ключ>", "ключ канала из приложения (hex или base64)", "channel key from the app (hex or base64)"],
+  ["!home channel off", "забыть ключ канала", "forget the channel key"],
+  ["!home name <текст>", "название канала в панели", "channel name in the panel"],
+  ["home say <текст>", "отправить сообщение в «Дом»", "send a message to \u201cHome\u201d"],
+  ["chan", "дополнительные каналы 1–4", "extra channels 1–4"],
+  ["!chan add <ключ|#тег|public> [имя]", "добавить канал", "add a channel"],
+  ["!chan del <N>", "удалить канал N", "delete channel N"],
+  ["!chan name <N> <текст>", "переименовать канал N", "rename channel N"],
+  ["chan say <N> <текст>", "отправить сообщение в канал N", "send a message to channel N"],
+  ["#Доставка", "", ""],
+  ["deliver", "настройки и счётчики: эхо, повторы, дозапросы частей", "settings and counters: echo, resends, part requests"],
+  ["!deliver retry <0-3>", "повторов без эха (0 — выкл)", "resends without an echo (0 = off)"],
+  ["!deliver ask on", "дозапрос пропавших частей между платами SenkoOS", "ask SenkoOS boards for missing parts"],
+  ["!deliver ask off", "выключить дозапрос частей", "turn part requests off"],
+  ["#Наблюдение за узлами", "", ""],
+  ["watch", "список наблюдаемых узлов и сколько их не слышно", "watched nodes and how long they are silent"],
+  ["!watch add <ID> [часы]", "следить за узлом: тревога, если молчит дольше N ч (по умолчанию 6)", "watch a node: alarm when silent for N h (default 6)"],
+  ["!watch del <ID>", "перестать следить", "stop watching"],
+  ["#Мост LAN", "", ""],
+  ["lan", "состояние моста, соседи, счётчики", "bridge state, peers, counters"],
+  ["!lan on", "включить мост", "turn the bridge on"],
+  ["!lan off", "выключить мост", "turn the bridge off"],
+  ["!lan secret <8–32 символа>", "общий секрет, одинаковый на всех узлах", "shared secret, the same on every node"],
+  ["!lan port <n>", "порт UDP, одинаковый на всех (4280)", "UDP port, the same on all (4280)"],
+  ["!lan hops <n>", "предел переходов кадра, 1–8", "frame hop limit, 1–8"],
+  ["!lan peer add <ip>", "узел в другой подсети или через VPN", "a node in another subnet or over a VPN"],
+  ["!lan peer del <ip>", "убрать такой узел", "remove such a node"],
+  ["#Обновление", "", ""],
+  ["update", "текущая версия, канал, найденный выпуск", "current version, channel, release found"],
+  ["update check", "проверить выпуски сейчас", "check for releases now"],
+  ["!update install", "установить найденный выпуск (плата перезагрузится)", "install the release found (the board restarts)"],
+  ["!update beta on", "получать и бета-выпуски", "also get beta releases"],
+  ["!update beta off", "только обычные выпуски", "stable releases only"],
+  ["!update mode <off|notify|auto>", "выкл / только сообщать / ставить самому", "off / notify only / install by itself"],
+  ["#MeshCore: радио и узел", "", ""],
+  ["ver", "версия MeshCore", "MeshCore version"],
+  ["board", "плата по данным MeshCore", "board as MeshCore sees it"],
+  ["get radio", "частота, полоса, SF, CR", "frequency, bandwidth, SF, CR"],
+  ["!set radio <МГц>,<кГц>,<SF>,<CR>", "параметры радио, например 869.525,250,11,5 (после перезагрузки)", "radio parameters, e.g. 869.525,250,11,5 (after a restart)"],
+  ["get tx", "мощность передачи, дБм", "TX power, dBm"],
+  ["!set tx <дБм>", "мощность передачи", "TX power"],
+  ["get repeat", "пересылает ли узел пакеты", "whether the node repeats packets"],
+  ["!set repeat <on|off>", "включить / выключить пересылку", "repeating on / off"],
+  ["!set name <имя>", "имя узла в сети", "node name in the mesh"],
+  ["!set lat <град>", "широта узла", "node latitude"],
+  ["!set lon <град>", "долгота узла", "node longitude"],
+  ["!set advert.interval <мин>", "объявление соседям: 0 — выкл, иначе 60–240 мин", "advert to neighbours: 0 = off, else 60–240 min"],
+  ["!set flood.advert.interval <ч>", "объявление по всей сети, часы", "flood advert, hours"],
+  ["advert", "объявить себя по всей сети", "advertise to the whole mesh"],
+  ["advert.zerohop", "объявить себя только соседям", "advertise to neighbours only"],
+  ["#MeshCore: сеть и статистика", "", ""],
+  ["neighbors", "соседи-репитеры, которых узел слышит напрямую", "repeater neighbours heard directly"],
+  ["discover.neighbors", "попросить соседей ответить", "ask the neighbours to answer"],
+  ["stats-core", "аптайм, очередь, ошибки", "uptime, queue, errors"],
+  ["stats-packets", "счётчики пакетов", "packet counters"],
+  ["stats-radio", "шум эфира, RSSI, SNR, эфир", "noise floor, RSSI, SNR, airtime"],
+  ["!clear stats", "обнулить статистику", "reset the statistics"],
+  ["region", "регионы (области пересылки)", "regions (flood scopes)"],
+  ["clock", "часы узла", "node clock"],
+  ["!time <unix-время>", "выставить часы вручную", "set the clock by hand"],
+  ["#Обслуживание", "", ""],
+  ["!password <новый>", "пароль администратора узла (и веб-входа, если отдельный не задан)", "node admin password (and the web login unless a separate one is set)"],
+  ["!reboot", "перезагрузить плату", "restart the board"],
+];
+function cmdRows(q) {
+  const T = (ru, en) => LANG === "en" ? en : ru;
+  q = (q || "").trim().toLowerCase();
+  let group = "", rows = [];
+  for (const [c, ru, en] of CMDS) {
+    if (c[0] === "#") { group = c.slice(1); continue; }
+    const cmd = c.replace(/^!/, ""), text = T(ru, en);
+    if (q && !(cmd.toLowerCase().includes(q) || text.toLowerCase().includes(q) || group.toLowerCase().includes(q))) continue;
+    rows.push({group, cmd, text, warn: c[0] === "!"});
+  }
+  return rows;
+}
+function drawCmdRef() {
+  let last = null, h = "";
+  for (const r of cmdRows($("cmdQ").value)) {
+    if (r.group !== last) { h += '<tr class="g"><td colspan="2">' + esc(r.group) + "</td></tr>"; last = r.group; }
+    h += '<tr><td><a data-cmd="' + esc(r.cmd) + '">' + esc(r.cmd) + "</a>" + (r.warn ? " ⚠" : "") + "</td><td>" + esc(r.text) + "</td></tr>";
+  }
+  $("cmdList").innerHTML = h || '<tr><td class="dim">Ничего не найдено.</td></tr>';
+  document.querySelectorAll("[data-cmd]").forEach(a => a.onclick = () => {
+    const v = a.dataset.cmd, cut = v.search(/[<\[]/);   // stop before the first placeholder
+    $("cli").value = cut > 0 ? v.slice(0, cut) : v;
+    $("cli").focus();
+  });
+}
+$("cmdQ").oninput = drawCmdRef;
+drawCmdRef();
+// "help" / "help <word>" / "?" in the console: answered here, nothing is sent to the board
+function localHelp(cmd) {
+  const m = cmd.match(/^(?:help|\?)(?:\s+(.*))?$/i);
+  if (!m) return null;
+  const rows = cmdRows(m[1] || "");
+  if (!rows.length) return (LANG === "en" ? "nothing found" : "ничего не найдено") + "\n";
+  const lab = r => r.cmd + (r.warn ? " !" : ""), w = Math.min(40, Math.max(...rows.map(r => lab(r).length)) + 2);
+  let last = null, t = "";
+  for (const r of rows) {
+    if (r.group !== last) { t += (t ? "\n" : "") + "# " + r.group + "\n"; last = r.group; }
+    t += lab(r).padEnd(w - 1) + " " + r.text + "\n";
+  }
+  return t;
+}
+
 // ---------- console ----------
 const QUICK = ["diy", "ver", "get radio", "neighbors", "stats-core", "stats-packets", "stats-radio", "get repeat", "wifi", "clock", "region", "advert.zerohop"];
 QUICK.forEach(c => { const b = document.createElement("button"); b.className = "q"; b.type = "button"; b.textContent = c; b.onclick = () => runCli(c); $("quick").appendChild(b); });
@@ -1362,6 +1501,8 @@ async function runCli(cmd) {
   const out = $("out");
   const add = (cls, text) => { const s = document.createElement("span"); if (cls) s.className = cls; s.textContent = text; out.appendChild(s); out.scrollTop = out.scrollHeight; };
   add("c", "$ " + cmd + "\n");
+  const hl = localHelp(cmd);
+  if (hl != null) { add("", hl); return; }
   try { add("", (await cli(cmd) || "(нет ответа)") + "\n"); } catch (e) { if (e.message !== "login") add("e", "ошибка: " + e.message + "\n"); }
 }
 

@@ -1,4 +1,5 @@
 #include "MqttLink.h"
+#include "DiyTime.h"
 #include "DiyMesh.h"
 #include "WifiLink.h"
 #include "WebPanel.h"      // diyResetReason()
@@ -204,7 +205,7 @@ void MqttLink::loop() {
     _last_state = 0;
   }
   if (_last_state == 0 || millis() - _last_state >= (uint32_t)_interval * 1000UL) {
-    _last_state = millis() | 1;
+    _last_state = msStamp();
     publishState();
   }
 }
@@ -493,7 +494,7 @@ void MqttLink::loopAlert(bool wifi_ok) {
     if (_alert_state == 1 || _alert_state == 3) _alert_state = 3;   // "back" still to be sent
     else _alert_state = 0;
   } else if (_was_up && !_down_ms) {
-    _down_ms = now | 1;
+    _down_ms = msStamp(now);
   }
   if (!_alert || !_mesh || !_mesh->homeChannelSet()) return;
   char msg[160];

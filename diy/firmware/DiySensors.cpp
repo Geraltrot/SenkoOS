@@ -1,4 +1,5 @@
 #include "DiySensors.h"
+#include "DiyTime.h"
 #include "target.h"
 
 #include <CayenneLPP.h>
@@ -69,7 +70,7 @@ uint16_t diyBattMilliVolts() {
   static uint32_t at = 0;
   if (at == 0 || millis() - at > 30000) {   // the board switches the ADC divider on for each read
     mv = board.getBattMilliVolts();
-    at = millis() | 1;
+    at = msStamp();
   }
   return mv;
 #else

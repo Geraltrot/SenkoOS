@@ -12,6 +12,7 @@
 #include "DiyMesh.h"
 
 #include <Preferences.h>
+#include "DiyTime.h"
 #include <helpers/AdvertDataHelpers.h>
 #include <diy_version.h>
 
@@ -89,7 +90,7 @@ void DiyMesh::noteOutTx(const mesh::Packet* pkt) {
   uint8_t h[MAX_HASH_SIZE];
   pkt->calculatePacketHash(h);
   for (auto& o : _out)
-    if (o.used && !o.sent_ms && sameHash(o.hash, h)) o.sent_ms = millis() | 1;
+    if (o.used && !o.sent_ms && sameHash(o.hash, h)) o.sent_ms = msStamp();
 }
 
 void DiyMesh::noteOutEcho(const mesh::Packet* pkt) {
@@ -219,7 +220,7 @@ void DiyMesh::loopAsks() {
     if (!pkt) continue;
     sendFlood(pkt, (uint32_t)0, (uint8_t)(getNodePrefs()->path_hash_mode + 1));
     r.asks++;
-    r.ask_ms = now | 1;
+    r.ask_ms = msStamp(now);
     dl.asks_tx++;
   }
 }
